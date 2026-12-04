@@ -1,0 +1,18 @@
+LTspice 24.1.6 for Windows
+Circuit: C:\Users\bevilacqua\Documents\projects\EPICA\simulations\SPICE\8-probe_bps_final-test-load.net
+Start Time: Thu Dec  3 18:03:07 2026
+solver = Normal
+Maximum thread count: 12
+tnom = 27
+temp = 27
+method = modified trap
+CompressTranOnly = false
+Compress1stOrder = false
+Compress2ndOrder = false
+.OP point found by inspection.
+Total elapsed time: 0.060 seconds.
+
+Files loaded:
+C:\Users\bevilacqua\Documents\projects\EPICA\simulations\SPICE\8-probe_bps_final-test-load.net
+C:\Users\bevilacqua\AppData\Local\LTspice\lib\cmp\standard.dio
+

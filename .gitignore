@@ -3,3 +3,7 @@ docs/petalinux-sdimage.zip
 *.wic
 *.bsp
 *.run
+
+# Automatically excluded files larger than 100 MiB
+/simulations/SPICE/6-probe_bps_final.raw
+/simulations/SPICE/8-test-load.raw

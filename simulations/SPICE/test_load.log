@@ -1,0 +1,118 @@
+LTspice 24.1.6 for Windows
+Circuit: C:\Users\bevilacqua\Documents\projects\EPICA\simulations\SPICE\test_load.net
+Start Time: Thu Dec  3 22:10:18 2026
+Options: plotwinsize=0
+C:\Users\bevilacqua\AppData\Local\LTspice\lib\sub\LTC5.lib(1375): This A-device controls a switch device but has zero rise/fall time. Setting rise time to 1ns.
+A10 Vtemp 0 0 0 0 0 N020 0 SCHMITT Vt=782m vh=13m
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+solver = Normal
+Maximum thread count: 12
+tnom = 27
+temp = 27
+method = modified trap
+CompressTranOnly = false
+Compress1stOrder = false
+Compress2ndOrder = false
+Direct Newton iteration failed to find .op point.  (Use ".option noopiter" to skip.)
+Starting Gmin stepping
+Gmin = 10
+Gmin = 1.07374
+Gmin = 0.115292
+Gmin = 0.0123794
+Gmin = 0.00132923
+Gmin = 0.000142725
+Gmin = 1.5325e-05
+Gmin = 1.6455e-06
+vernier = 0.5
+vernier = 0.25
+Gmin = 5.07481e-07
+vernier = 0.125
+vernier = 0.0625
+vernier = 0.0833333
+Gmin = 4.60043e-07
+vernier = 0.111111
+Gmin = 3.6185e-07
+vernier = 0.148148
+vernier = 0.197531
+Gmin = 2.44941e-07
+vernier = 0.263374
+vernier = 0.351165
+Gmin = 1.32909e-07
+vernier = 0.46822
+Gmin = 5.0171e-08
+vernier = 0.624294
+vernier = 0.832392
+vernier = 0.416196
+Gmin = 1.55727e-08
+vernier = 0.208098
+vernier = 0.104049
+vernier = 0.0520245
+Gmin = 1.28998e-08
+vernier = 0.0260122
+vernier = 0.0130061
+vernier = 0.00650306
+Gmin = 1.28991e-08
+vernier = 0.00867074
+vernier = 0.00433537
+vernier = 0.00578049
+Gmin = 1.27717e-08
+vernier = 0.00770732
+vernier = 0.00385366
+Gmin = 1.26493e-08
+vernier = 0.00513821
+vernier = 0.00685095
+Gmin = 1.24759e-08
+vernier = 0.0091346
+vernier = 0.0045673
+Gmin = 1.23414e-08
+vernier = 0.00608973
+vernier = 0.00811964
+vernier = 0.00405982
+Gmin = 1.22045e-08
+vernier = 0.00541309
+vernier = 0.00721745
+Gmin = 1.20474e-08
+vernier = 0.00962327
+Gmin = 1.17967e-08
+vernier = 0.012831
+vernier = 0.017108
+Gmin = 1.13975e-08
+vernier = 0.0228107
+vernier = 0.0304143
+Gmin = 1.0793e-08
+vernier = 0.0405523
+Gmin = 9.88075e-09
+vernier = 0.0540698
+vernier = 0.072093
+Gmin = 8.55359e-09
+vernier = 0.096124
+vernier = 0.128165
+Gmin = 6.81239e-09
+vernier = 0.170887
+Gmin = 4.72033e-09
+vernier = 0.227849
+vernier = 0.303799
+Gmin = 2.60658e-09
+vernier = 0.405065
+vernier = 0.540087
+Gmin = 1.03356e-09
+vernier = 0.720115
+Gmin = 2.39802e-10
+vernier = 0.960154
+vernier = 1
+Gmin = 2.86167e-11
+Gmin = 3.07269e-12
+Gmin = 3.29928e-13
+Gmin = 0
+Gmin stepping succeeded in finding the operating point.
+
+Total elapsed time: 7.167 seconds.
+
+Files loaded:
+C:\Users\bevilacqua\Documents\projects\EPICA\simulations\SPICE\test_load.net
+C:\Users\bevilacqua\AppData\Local\LTspice\lib\cmp\standard.dio
+C:\Users\bevilacqua\AppData\Local\LTspice\lib\cmp\standard.mos
+C:\Users\bevilacqua\AppData\Local\LTspice\lib\sub\LTC5.lib
+
+error: MAX(abs(V(VREF)-V(SET)))=0.000907897949219 FROM 0.05 TO 0.3
+imax: MAX(abs(I(RLOAD)))=0.0977443605661 FROM 0.05 TO 0.3

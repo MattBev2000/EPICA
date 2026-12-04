@@ -1,0 +1,92 @@
+CARICO ATTIVO A QUATTRO QUADRANTI - +/-100 V, +/-100 mA
+
+APERTURA
+Tenere test_load.asc, PA85.asy e PA85.lib nella stessa cartella.
+Aprire test_load.asc con LTspice e avviare Run.
+Il circuito e' un Howland migliorato con un operazionale reale di potenza
+Apex PA85. Il MOSFET IRFH5015 e l'OP1177 originali sono stati sostituiti.
+Il generatore V3 conserva SINE(0 100 10).
+
+COMANDO E MISURE
+V4 e' il comando in tensione: Iload = V(CMD)/100 ohm, idealmente.
+Il segno positivo indica corrente che entra nel carico al nodo A.
+Impostare V4 fra -10 V e +10 V per ottenere da -100 mA a +100 mA.
+Per corrente costante, sostituire il valore di V4 con una tensione DC.
+Esempi: +10 -> +100 mA; -10 -> -100 mA; +5 -> +50 mA.
+Il valore iniziale SINE(0 10 5 0 0 90) permette di vedere i quattro
+quadranti insieme alla sinusoide di tensione di V3 a 10 Hz.
+
+Tracce da aggiungere:
+  V(A)                tensione della porta
+  -I(V3)              corrente totale del carico
+  V(CMD)/100          corrente richiesta
+  V(A)*(-I(V3))       potenza della porta
+La potenza positiva e' assorbita, quella negativa e' erogata.
+La corrente di Rsense da sola non include la piccola corrente di Rtop.
+Se si sostituisce V3 con un DUT, rimuovere V3 e collegare il DUT tra A
+e massa. Per misurare la corrente usare un amperometro SPICE in serie.
+
+COME FUNZIONA
+Rin=Rfb=Rtop=Rbot=100 kohm e Rtrim=Rsense=100 ohm.
+Rbot e Rtrim formano il ramo inferiore del partitore non invertente.
+La correzione di 100 ohm cancella idealmente la corrente del partitore
+nella relazione fra comando e corrente totale di porta.
+Lo stadio PA85 puo' sia fornire sia assorbire corrente, con entrambe
+le polarita' di tensione. Le alimentazioni sono +125 V e -125 V.
+
+VERIFICA ESEGUITA CON LTspice 24.1.6
+La netlist e' stata generata dallo schema .asc finale e simulata.
+Transitorio di 0.5 s, passo massimo 10 us, misure da 0.1 a 0.5 s:
+  corrente totale minima: -99.5555 mA
+  corrente totale massima: +100.4409 mA
+  massimo errore rispetto al comando: 0.4446 mA
+L'errore nel transitorio comprende il ritardo del circuito compensato.
+Il file verifica_DC.cir esegue una scansione da -100 a +100 V
+con cinque comandi: -100, -50, 0, +50, +100 mA.
+Errore massimo DC osservato: 33.6 uA con resistenze nominali.
+La prova DC copre anche le quattro combinazioni estreme +/-100 V,
++/-100 mA. Risultati completi nei file .log allegati.
+Nessuna analisi di tolleranza, temperatura o carico capacitivo e'
+inclusa: questi valori non sono una specifica garantita dell'hardware.
+
+COMPENSAZIONE: DIFFERENZA FRA MODELLO E COMPONENTE FISICO
+Il modello ufficiale Apex usa una rete di compensazione equivalente,
+con valori diversi da quelli del componente fisico. Lo schema SPICE
+usa Rcomp=200 ohm e Ccomp=10 nF, come nell'indicazione gain=1 del
+progetto SPICE fornito da Apex; i due elementi sono in serie fra
+CC1 e CC2. NON copiare questi valori sui pin fisici del PA85.
+Per il componente reale il datasheet PA85U Rev U indica, per gain=1,
+Rc=100 ohm e Cc=68 pF in serie fra i pin 7 e 8, con Cc NPO da 500 V.
+Il funzionamento dinamico va quindi verificato sul circuito reale.
+
+INDICAZIONI PER LA REALIZZAZIONE
+- Rapporti delle quattro resistenze da 100k abbinati almeno allo 0.01%,
+  preferibilmente con rete a basso tracking termico.
+- Rsense e Rtrim: 100 ohm 0.1%, basso coefficiente termico.
+- Rsense: almeno 3 W; dissipa circa 1 W a 100 mA.
+- Rcl=6.8 ohm: limite tipico circa 119 mA, non un limite preciso a 100 mA.
+- Bypass per ramo: 100 nF + 4.7 uF, tensione nominale almeno 250 V.
+  Il condensatore elettrolitico sul ramo negativo ha il positivo a massa.
+- Al nodo S possono comparire circa +/-110 V. Lo stadio finale puo'
+  dissipare circa 22 W nei casi peggiori, oltre a circa 5-6.25 W a riposo.
+  Il valore dipende anche dalla corrente di riposo reale e dal segnale.
+- La SOA va rispettata in continua: raffreddamento dimensionato per
+  mantenere il case indicativamente sotto 40 gradi C a pieno carico.
+  A 25 gradi ambiente serve un dissipatore molto efficiente, indicativamente
+  0.4 gradi C/W o migliore includendo il margine per l'interfaccia.
+- Alimentazioni, limitazione, sequenza di accensione e protezioni vanno
+  completate seguendo il datasheet prima della costruzione.
+- Le tensioni presenti sono pericolose; lo schema e' una base simulata
+  per il progetto, non un apparecchio validato pronto da cablare.
+
+FONTI E MODELLO
+Modello e simbolo originali scaricati dal produttore:
+https://www.apexanalog.com/resources/spicemodels/PA85.zip
+PA85.lib e' il modello originale senza modifiche.
+PA85.asy e' adattato eliminando un attributo SpiceModel duplicato che
+in LTspice 24.1.6 causava una doppia indicazione del nome del subcircuito.
+La mappatura dei pin del modello e' diversa dalla numerazione del package:
+seguire la tabella del datasheet quando si realizza il circuito.
+https://www.apexanalog.com/resources/products/pa85u.pdf
+Riferimento alla topologia Howland:
+https://www.ti.com/lit/an/snoa474a/snoa474a.pdf

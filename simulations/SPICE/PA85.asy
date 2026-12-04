@@ -1,0 +1,42 @@
+Version 4
+SymbolType BLOCK
+LINE Normal -16 112 208 0
+LINE Normal -16 -1 -16 112
+LINE Normal -16 -112 -16 -1
+LINE Normal 208 0 -16 -112
+TEXT 17 0 Left 3 PA85
+TEXT -8 -33 Left 1 -in
+TEXT -7 30 Left 1 +in
+TEXT 1 -81 Left 1 +Vs
+TEXT 0 80 Left 1 -Vs
+TEXT 62 -50 Left 1 Cc1
+TEXT 99 -32 Left 1 Cc2
+TEXT 123 18 Left 1 Rcl
+SYMATTR Prefix x
+SYMATTR Value PA85
+SYMATTR ModelFile PA85.lib
+PIN -16 32 NONE 8
+PINATTR PinName +in
+PINATTR SpiceOrder 1
+PIN -16 -32 NONE 8
+PINATTR PinName -in
+PINATTR SpiceOrder 2
+PIN 144 32 NONE 8
+PINATTR PinName Rcl
+PINATTR SpiceOrder 3
+PIN 208 0 NONE 8
+PINATTR PinName out
+PINATTR SpiceOrder 4
+PIN 16 -96 NONE 8
+PINATTR PinName +Vs
+PINATTR SpiceOrder 5
+PIN 16 96 NONE 8
+PINATTR PinName -Vs
+PINATTR SpiceOrder 6
+PIN 80 -64 NONE 8
+PINATTR PinName Cc1
+PINATTR SpiceOrder 7
+PIN 112 -48 NONE 8
+PINATTR PinName Cc2
+PINATTR SpiceOrder 8
+
