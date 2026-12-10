@@ -1,6 +1,6 @@
 LTspice 24.1.6 for Windows
 Circuit: C:\Users\bevilacqua\Documents\projects\EPICA\simulations\SPICE\8-test-load.net
-Start Time: Fri Dec  4 16:10:43 2026
+Start Time: Wed Dec  9 13:19:30 2026
 solver = Normal
 Maximum thread count: 12
 tnom = 27
@@ -10,7 +10,7 @@ CompressTranOnly = false
 Compress1stOrder = false
 Compress2ndOrder = false
 Direct Newton iteration for .op point succeeded.
-Total elapsed time: 164.139 seconds.
+Total elapsed time: 103.966 seconds.
 
 Files loaded:
 C:\Users\bevilacqua\Documents\projects\EPICA\simulations\SPICE\8-test-load.net
