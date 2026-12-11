@@ -8,8 +8,10 @@ README for the complete file format and generation rules.
 from __future__ import annotations
 
 import csv
+import re
 import tkinter as tk
 from dataclasses import dataclass, replace
+from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
 
@@ -140,7 +142,7 @@ def step_from_table_values(values: tuple[object, ...], row_number: int) -> Step:
     return Step(*numeric_values, note)
 
 
-def read_table_csv(path: str) -> list[tuple[str, ...]]:
+def read_waveform_csv(path: str) -> tuple[list[tuple[str, ...]], str]:
     """Read and validate rows from an exported EPICA table CSV file."""
     try:
         with open(path, encoding="utf-8-sig", newline="") as csv_file:
@@ -150,7 +152,10 @@ def read_table_csv(path: str) -> list[tuple[str, ...]]:
 
     if not rows:
         raise ValueError("The CSV file is empty.")
-    if rows[0] not in CSV_HEADERS:
+    name = ""
+    if len(rows[0]) == 2 and rows[0][0] == "waveform_name":
+        name = rows.pop(0)[1]
+    if not rows or rows[0] not in CSV_HEADERS:
         expected_header = ", ".join(TABLE_FIELDS)
         raise ValueError(f"Invalid CSV header. Expected: {expected_header}.")
 
@@ -161,18 +166,63 @@ def read_table_csv(path: str) -> list[tuple[str, ...]]:
         if len(row) != len(TABLE_FIELDS):
             raise ValueError(f"Row {row_number}: expected {len(TABLE_FIELDS)} columns.")
         step_from_table_values(row, row_number)
-    return table_rows
+    return table_rows, name
 
 
-def write_table_csv(path: str, rows: list[tuple[str, ...]]) -> None:
+def read_table_csv(path: str) -> list[tuple[str, ...]]:
+    """Read table rows from either a legacy CSV or a named waveform CSV."""
+    return read_waveform_csv(path)[0]
+
+
+def write_table_csv(path: str, rows: list[tuple[str, ...]], waveform_name: str | None = None) -> None:
     """Write the current editor table in the CSV format accepted by the importer."""
     try:
         with open(path, "w", encoding="utf-8", newline="") as csv_file:
             writer = csv.writer(csv_file)
+            if waveform_name is not None:
+                writer.writerow(("waveform_name", waveform_name))
             writer.writerow(TABLE_FIELDS)
             writer.writerows(rows)
     except (OSError, csv.Error) as exc:
         raise ValueError(f"Unable to write CSV file: {exc}") from exc
+
+
+def edit_plot_point(steps: list[Step], position: int, field: str, value: int) -> tuple[list[Step], int]:
+    """Edit a boundary or split a segment at an integer sample boundary."""
+    if field not in (*ANALOG_FIELDS, "pol", "enable", "pwm4e"):
+        raise ValueError("Unsupported plot field.")
+    total = sum(step.points for step in steps[1:])
+    if not steps or not 0 <= position <= total:
+        raise ValueError("Point is outside the sequence.")
+    boundaries = [0]
+    for step in steps[1:]:
+        boundaries.append(boundaries[-1] + step.points)
+    result = list(steps)
+    # Reuse an existing boundary, including the last of coincident zero-step rows.
+    matches = [index for index, boundary in enumerate(boundaries) if boundary == position]
+    if matches:
+        index = matches[-1]
+        point = steps[index]
+    else:
+        index = next(i for i, boundary in enumerate(boundaries) if boundary > position)
+        source, destination = steps[index - 1], steps[index]
+        count = position - boundaries[index - 1]
+        values = {
+            name: interpolate_int(getattr(source, name), getattr(destination, name), destination.points)[count - 1]
+            for name in ANALOG_FIELDS
+        }
+        point = replace(destination, **values, points=count, note="")
+        result[index] = replace(destination, points=destination.points - count)
+        result.insert(index, point)
+    if field in ANALOG_FIELDS:
+        value = max(-255, min(255, int(value)))
+        changes = {field: abs(value)}
+        if value:
+            changes["pol"] = int(value < 0)
+    else:
+        changes = {field: int(bool(value))}
+    result[index] = replace(point, **changes)
+    return result, index
 
 
 class RampGeneratorApp(tk.Tk):
@@ -183,10 +233,14 @@ class RampGeneratorApp(tk.Tk):
         self.minsize(1100, 560)
         self.dt = tk.StringVar(value="600")
         self.decim = tk.StringVar(value="0")
+        self.waveform_name = tk.StringVar(value="epica_ramp")
         self.status = tk.StringVar(value="Edit the sequence, then export it as CSV.")
         self.plot_info = tk.StringVar(value="Ramp preview")
         self._edit_widget: ttk.Entry | None = None
+        self._edit_cell: tuple[str, int] | None = None
         self._plot_samples: list[Step] = []
+        self._plot_steps: list[Step] = []
+        self._plot_regions: list[tuple[str, float, float, float, float]] = []
         self._plot_dt = 1
         self._plot_refresh_job: str | None = None
         self._result: tuple[int, str] | None = None
@@ -217,6 +271,10 @@ class RampGeneratorApp(tk.Tk):
         self._build_commands(editor)
 
     def _build_parameters(self, parent: ttk.Frame) -> None:
+        name_box = ttk.Frame(parent, padding=(2, 2))
+        name_box.pack(fill="x")
+        ttk.Label(name_box, text="Waveform name").pack(side="left")
+        ttk.Entry(name_box, textvariable=self.waveform_name, width=35).pack(side="left", padx=5)
         params = ttk.Frame(parent, padding=(2, 2, 2, 4))
         params.pack(fill="x")
         ttk.Label(params, text="dt [µs]").pack(side="left")
@@ -258,7 +316,10 @@ class RampGeneratorApp(tk.Tk):
         ttk.Button(commands, text="Move Up", command=lambda: self.move_row(-1)).pack(side="left", padx=5)
         ttk.Button(commands, text="Move Down", command=lambda: self.move_row(1)).pack(side="left", padx=5)
         ttk.Button(commands, text="Clear", command=self.clear_rows).pack(side="left", padx=5)
-        ttk.Button(commands, text="Export", command=self.export_sequence).pack(side="right")
+        exports = ttk.Frame(parent, padding=(2, 4))
+        exports.pack(fill="x")
+        ttk.Button(exports, text="Export CSV", command=self.export_sequence).pack(side="right")
+        ttk.Button(exports, text="Export string", command=self.export_string).pack(side="right", padx=5)
 
     def _build_preview(self, parent: ttk.Frame) -> None:
         plot_box = ttk.LabelFrame(parent, text="Ramp Preview", padding=6)
@@ -270,6 +331,33 @@ class RampGeneratorApp(tk.Tk):
         self.plot_canvas = tk.Canvas(plot_box, background="white", highlightthickness=0)
         self.plot_canvas.pack(fill="both", expand=True, pady=(5, 0))
         self.plot_canvas.bind("<Configure>", self._redraw_plot)
+        self.plot_canvas.bind("<Button-3>", self._on_plot_click)
+        self.table.bind("<<TreeviewSelect>>", self._redraw_plot)
+        ttk.Label(plot_box, text="Right-click: add/edit point · Double-click table: edit values").pack(fill="x")
+
+    def _on_plot_click(self, event: tk.Event) -> None:
+        # A pending table edit must be committed before using the preview geometry.
+        if self._edit_widget is not None:
+            self._finish_edit(*self._edit_cell)
+        self.refresh_plot()
+        for field, left, right, top, bottom in self._plot_regions:
+            if left <= event.x <= right and top <= event.y <= bottom:
+                total = len(self._plot_samples)
+                position = round((event.x - left) * total / (right - left))
+                value = (round(255 - (event.y - top) * 510 / (bottom - top))
+                         if field in ANALOG_FIELDS else int(event.y < (top + bottom) / 2))
+                steps, index = edit_plot_point(self._plot_steps, position, field, value)
+                self._replace_table_rows([
+                    tuple(str(getattr(step, name if name != "step" else "points")) for name in TABLE_FIELDS)
+                    for step in steps
+                ])
+                item = self.table.get_children()[index]
+                self.table.selection_set(item)
+                self.table.focus(item)
+                self.table.see(item)
+                self.refresh_plot()
+                self.status.set(f"Point selected at sample {position}; all plots and table updated.")
+                return
 
     def _redraw_plot(self, _event: tk.Event) -> None:
         self._draw_plot(self.plot_canvas, self._plot_samples, self._plot_dt)
@@ -330,10 +418,12 @@ class RampGeneratorApp(tk.Tk):
         editor.bind("<Escape>", lambda _e: self._finish_edit())
         editor.bind("<FocusOut>", lambda _e: self._finish_edit(row_id, column))
         self._edit_widget = editor
+        self._edit_cell = (row_id, column)
 
     def _finish_edit(self, row_id: str | None = None, column: int | None = None) -> None:
         editor = self._edit_widget
         self._edit_widget = None
+        self._edit_cell = None
         if editor is None:
             return
         new_value = editor.get()
@@ -358,6 +448,7 @@ class RampGeneratorApp(tk.Tk):
             self.table.insert("", "end", values=row)
 
     def import_table(self) -> None:
+        self._finish_edit()
         file_path = filedialog.askopenfilename(
             title="Import Ramp Table",
             filetypes=CSV_FILE_TYPES,
@@ -365,12 +456,13 @@ class RampGeneratorApp(tk.Tk):
         if not file_path:
             return
         try:
-            rows = read_table_csv(file_path)
+            rows, name = read_waveform_csv(file_path)
         except ValueError as exc:
             messagebox.showerror("CSV Import Failed", str(exc))
             return
 
         self._replace_table_rows(rows)
+        self.waveform_name.set(name)
         self.status.set(f"Imported {len(rows)} table rows.")
         self.refresh_plot()
 
@@ -385,6 +477,8 @@ class RampGeneratorApp(tk.Tk):
         return steps, dt, decim
 
     def export_sequence(self) -> None:
+        if self._edit_widget is not None:
+            self._finish_edit(*self._edit_cell)
         try:
             steps, dt, decim = self._read_steps()
             samples = build_ramp(steps, decim)
@@ -401,12 +495,43 @@ class RampGeneratorApp(tk.Tk):
         if not file_path:
             return
         try:
-            write_table_csv(file_path, self._table_rows())
+            write_table_csv(file_path, self._table_rows(), self.waveform_name.get())
         except ValueError as exc:
             messagebox.showerror("CSV Export Failed", str(exc))
             return
         self._result = (dt, ramp_to_hex_string(samples, decim))
-        self.destroy()
+        self.status.set(f"CSV exported to {file_path}")
+
+    def export_string(self) -> None:
+        if self._edit_widget is not None:
+            self._finish_edit(*self._edit_cell)
+        try:
+            steps, dt, decim = self._read_steps()
+            sequence = ramp_to_hex_string(build_ramp(steps, decim), decim)
+            stem = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", self.waveform_name.get()).strip(" .")
+            # Prefix also avoids reserved Windows device filenames such as CON.
+            path = Path(__file__).resolve().parent / f"waveform_{stem[:100] or 'epica_ramp'}.txt"
+            path.write_text(sequence, encoding="utf-8")
+        except (ValueError, OSError) as exc:
+            messagebox.showerror("String Export Failed", str(exc))
+            return
+        self._result = (dt, sequence)
+        dialog = tk.Toplevel(self)
+        dialog.title("Export string")
+        dialog.geometry("760x340")
+        ttk.Label(dialog, text=f"Saved to {path}", wraplength=730).pack(padx=10, pady=10)
+        text = tk.Text(dialog, wrap="word")
+        text.pack(fill="both", expand=True, padx=10)
+        text.insert("1.0", sequence)
+        text.configure(state="disabled")
+
+        def copy() -> None:
+            self.clipboard_clear()
+            self.clipboard_append(sequence)
+            self.status.set(f"String copied; saved to {path}")
+
+        ttk.Button(dialog, text="Copy string", command=copy).pack(pady=10)
+        self.status.set(f"String exported to {path}")
 
     def cancel(self) -> None:
         """Close the GUI without exporting a sequence."""
@@ -423,16 +548,21 @@ class RampGeneratorApp(tk.Tk):
 
     def refresh_plot(self) -> None:
         """Refresh the built-in preview without external dependencies."""
+        if self._plot_refresh_job is not None:
+            self.after_cancel(self._plot_refresh_job)
         self._plot_refresh_job = None
         try:
             steps, dt, decim = self._read_steps()
             samples = build_ramp(steps, decim)
         except ValueError as exc:
             self._plot_samples = []
+            self._plot_steps = []
+            self._plot_regions = []
             self.plot_info.set(f"Preview unavailable: {exc}")
             self._show_plot_error()
             return
         self._plot_samples = samples
+        self._plot_steps = steps
         self._plot_dt = dt
         total_us = len(samples) * dt
         self.plot_info.set(
@@ -456,6 +586,7 @@ class RampGeneratorApp(tk.Tk):
 
     def _draw_plot(self, canvas: tk.Canvas, samples: list[Step], dt: int) -> None:
         canvas.delete("all")
+        self._plot_regions = []
         width, height = canvas.winfo_width(), canvas.winfo_height()
         if width < 160 or height < 180 or not samples:
             return
@@ -476,6 +607,7 @@ class RampGeneratorApp(tk.Tk):
         for panel_index, (label, field, color) in enumerate(analog_panels):
             panel_top = top + panel_index * (analog_height + gap)
             panel_bottom = panel_top + analog_height
+            self._plot_regions.append((field, left, right, panel_top + 18, panel_bottom))
             values = [self._signed_value(sample, field) for sample in samples]
             self._draw_analog_panel(
                 canvas,
@@ -492,6 +624,25 @@ class RampGeneratorApp(tk.Tk):
         digital_graph_top = digital_top + 18
         self._draw_digital_panel(canvas, samples, left, right, digital_top, digital_graph_top, bottom)
         self._draw_time_axis(canvas, len(samples) * dt, left, right, bottom, height)
+        self._draw_control_points(canvas, len(samples))
+
+    def _draw_control_points(self, canvas: tk.Canvas, total: int) -> None:
+        selected = self.table.selection()
+        items = self.table.get_children()
+        position = 0
+        for index, step in enumerate(self._plot_steps):
+            if index:
+                position += step.points
+            active = bool(selected and items[index] == selected[0])
+            for field, left, right, top, bottom in self._plot_regions:
+                x = left + (right - left) * position / total
+                if field in ANALOG_FIELDS:
+                    y = bottom - (bottom - top) * (self._signed_value(step, field) + 255) / 510
+                else:
+                    y = top + 6 if getattr(step, field) else bottom - 6
+                radius = 5 if active else 3
+                canvas.create_oval(x - radius, y - radius, x + radius, y + radius,
+                                   fill="#ffbf00" if active else "white", outline="#333333", width=2)
 
     @staticmethod
     def _signed_value(sample: Step, field: str) -> int:
@@ -532,10 +683,11 @@ class RampGeneratorApp(tk.Tk):
         canvas.create_line(left, graph_top, left, panel_bottom, fill="#555555")
         canvas.create_line(left, panel_bottom, right, panel_bottom, fill="#555555")
 
-        points: list[float] = []
-        denominator = max(len(values) - 1, 1)
+        source_value = self._signed_value(self._plot_steps[0], label.lower())
+        points: list[float] = [left, analog_y(source_value)]
+        denominator = len(values)
         for index, value in enumerate(values):
-            x = left + (right - left) * index / denominator
+            x = left + (right - left) * (index + 1) / denominator
             points.extend((x, analog_y(value)))
         if len(points) >= 4:
             canvas.create_line(*points, fill=color, width=2)
@@ -571,6 +723,7 @@ class RampGeneratorApp(tk.Tk):
             values = [getattr(sample, field) for sample in samples]
             lane_top = digital_graph_top + lane * lane_height
             lane_bottom = lane_top + lane_height
+            self._plot_regions.append((field, left, right, lane_top, lane_bottom))
             y0 = lane_bottom - 6
             y1 = lane_top + 6
             canvas.create_line(left, lane_bottom, right, lane_bottom, fill="#e7e7e7")
